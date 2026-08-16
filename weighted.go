@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"sort"
+
+	"github.com/cleatonxyz/conformal/internal/quantile"
 )
 
 // Weighted is split conformal under covariate shift.
@@ -67,23 +69,14 @@ func (w *Weighted) Quantile(alpha float64) (float64, error) {
 	if alpha <= 0 || alpha >= 1 {
 		return 0, fmt.Errorf("%w: got %v", ErrAlpha, alpha)
 	}
-	total := 1.0 // the test point's own weight
-	for _, x := range w.weights {
-		total += x
+	q, err := quantile.Weighted(w.scores, w.weights, alpha)
+	if err != nil {
+		// Even all calibration mass together does not reach the target: the
+		// test point's own weight would be needed, so this alpha is unreachable.
+		return 0, fmt.Errorf("%w: alpha=%v unreachable with n=%d under these weights",
+			ErrTooFewSamples, alpha, len(w.scores))
 	}
-	target := (1 - alpha) * total
-
-	cum := 0.0
-	for i, x := range w.weights {
-		cum += x
-		if cum >= target {
-			return w.scores[i], nil
-		}
-	}
-	// Even all calibration mass together does not reach the target: the test
-	// point's own weight would be needed, meaning this alpha is unreachable.
-	return 0, fmt.Errorf("%w: alpha=%v unreachable with n=%d under these weights",
-		ErrTooFewSamples, alpha, len(w.scores))
+	return q, nil
 }
 
 // Interval returns the shift-corrected prediction interval.
@@ -104,13 +97,5 @@ func (w *Weighted) N() int { return len(w.scores) }
 // points carry the quantile, and a calibration set of 1000 with an effective
 // size of 12 should not be trusted at alpha=0.01.
 func (w *Weighted) EffectiveN() float64 {
-	if len(w.weights) == 0 {
-		return 0
-	}
-	var sum, sumSq float64
-	for _, x := range w.weights {
-		sum += x
-		sumSq += x * x
-	}
-	return sum * sum / sumSq
+	return quantile.EffectiveN(w.weights)
 }

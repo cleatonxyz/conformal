@@ -15,7 +15,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
+
+	"github.com/cleatonxyz/conformal/internal/quantile"
 )
 
 var (
@@ -71,8 +72,7 @@ func (s *Split) Calibrate(actual, predicted []float64) error {
 		}
 		scores[i] = math.Abs(actual[i] - predicted[i])
 	}
-	sort.Float64s(scores)
-	s.scores = scores
+	s.scores = quantile.SortedCopy(scores)
 	return nil
 }
 
@@ -82,9 +82,7 @@ func (s *Split) CalibrateScores(scores []float64) error {
 	if len(scores) == 0 {
 		return ErrNoCalibration
 	}
-	cp := append([]float64(nil), scores...)
-	sort.Float64s(cp)
-	s.scores = cp
+	s.scores = quantile.SortedCopy(scores)
 	return nil
 }
 
@@ -105,15 +103,14 @@ func (s *Split) Quantile(alpha float64) (float64, error) {
 	if alpha <= 0 || alpha >= 1 {
 		return 0, fmt.Errorf("%w: got %v", ErrAlpha, alpha)
 	}
-	n := float64(len(s.scores))
-	k := int(math.Ceil((n + 1) * (1 - alpha)))
-	if k > len(s.scores) {
+	q, err := quantile.Conformal(s.scores, alpha)
+	if err != nil {
 		// Asking for coverage the calibration set cannot support. Saying so is
 		// better than silently returning the max score and implying it holds.
 		return 0, fmt.Errorf("%w: alpha=%v needs n>=%d, have %d",
-			ErrTooFewSamples, alpha, int(math.Ceil(1/alpha))-1, len(s.scores))
+			ErrTooFewSamples, alpha, quantile.MinSize(alpha), len(s.scores))
 	}
-	return s.scores[k-1], nil
+	return q, nil
 }
 
 // Interval returns the prediction interval around a point prediction.

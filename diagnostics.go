@@ -2,8 +2,9 @@ package conformal
 
 import (
 	"fmt"
-	"math"
 	"sort"
+
+	"github.com/cleatonxyz/conformal/internal/quantile"
 )
 
 // Coverage summarizes how a set of intervals actually performed. Publishing a
@@ -96,7 +97,7 @@ func MinCalibrationSize(alpha float64) (int, error) {
 	if alpha <= 0 || alpha >= 1 {
 		return 0, fmt.Errorf("%w: got %v", ErrAlpha, alpha)
 	}
-	return int(math.Ceil(1/alpha)) - 1, nil
+	return quantile.MinSize(alpha), nil
 }
 
 func median(sorted []float64) float64 {
